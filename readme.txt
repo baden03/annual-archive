@@ -10,14 +10,12 @@ Requires PHP: 7.4
 Display daily, weekly, monthly, yearly, decade, postbypost and alpha archives with a simple shortcode or sidebar widget.
 
 == Description ==
-Annual Archive plugin improves on the default WordPress archive shortcode and sidebar widget. Archives can be listed daily, weekly, monthly or annually. Lists can be grouped by decade and filtered by post type. Archive lists can be placed nearly anywhere using the included shortcode or the easy to use sidebar widget. A <a href='https://pluginoven.com/plugins/annual-archive/documentation/'>complete listing of shortcode options and attribute demos</a> are available, as well as <a href='https://wordpress.org/tags/anual-archive'>free community support</a>. Translate Annual Archive into any language using the WordPress community translation tool at: https://translate.wordpress.org/projects/wp-plugins/anual-archive
+Annual Archive plugin improves on the default WordPress archive shortcode and sidebar widget. Archives can be listed daily, weekly, monthly or annually. Lists can be grouped by decade and filtered by post type. Archive lists can be placed nearly anywhere using the included shortcode or the easy to use sidebar widget. A <a href='https://pluginoven.com/plugins/annual-archive/documentation/'>complete listing of shortcode options and attribute demos</a> are available.
 
 == Installation ==
 1. Old-school: upload the annual-archive folder to the `/wp-content/plugins/` directory via FTP.  Hipster: Ironically add annual-archive via the WordPress Plugins menu.
 1. Activate the Plugin
 1. Test that the this plugin meets your demanding needs.
-1. Rate the plugin and verify if it works at wordpress.org.
-1. Leave a comment regarding bugs, feature request, cocktail recipes at https://wordpress.org/tags/anual-archive
 
 == Frequently Asked Questions ==
 = What are the shortcode options? =
