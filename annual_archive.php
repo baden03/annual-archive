@@ -4,7 +4,9 @@ Plugin Name: Annual Archive
 Text Domain: anual-archive
 Plugin URI: https://pluginoven.com/plugins/annual-archive/
 Description: Display daily, weekly, monthly, yearly, decade, postbypost and alpha archives with a simple shortcode or sidebar widget.
-Version: 2.0
+Version: 1.7.0
+Requires at least: 5.0
+Requires PHP: 7.4
 Author: Twinpictures
 Author URI: https://www.twinpictures.de/
 License: GPL2
@@ -26,7 +28,7 @@ class WP_Plugin_Annual_Archive {
 	 * @var string
 	 */
 	public $plugin_name = 'Annual Archive';
-	public $version     = '2.0';
+	public $version     = '1.7.0';
 	public $domain      = 'anarch'; // for plugin settings
 
 	/**
@@ -60,7 +62,7 @@ class WP_Plugin_Annual_Archive {
 
 		// add actions
 		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
-		add_action( 'plugin_action_links_' . plugin_basename( __FILE__ ), array( $this, 'plugin_actions' ) );
+		add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), array( $this, 'plugin_actions' ) );
 		add_action( 'admin_init', array( $this, 'admin_init' ) );
 		add_action( 'admin_enqueue_scripts', array( $this, 'archive_admin_js_scripts' ) );
 		add_action( 'wp_head', array( $this, 'plugin_head_inject' ) );
@@ -73,7 +75,7 @@ class WP_Plugin_Annual_Archive {
 		// add filters
 		add_filter( 'widget_text', 'do_shortcode' );
 		add_filter( 'query_vars', array( $this, 'annual_archive_query_vars' ) );
-		add_filter( 'pre_get_posts', array( $this, 'annual_archive_decade_filter' ) );
+		add_action( 'pre_get_posts', array( $this, 'annual_archive_decade_filter' ) );
 		add_filter( 'get_the_archive_title', array( $this, 'annual_archive_decade_title' ) );
 	}
 
@@ -113,9 +115,10 @@ class WP_Plugin_Annual_Archive {
 		$decade = absint( get_query_var( 'decade' ) );
 		if ( $decade > 0 ) {
 			/* translators: %d: 4-digit decade start year */
-			$title = sprintf( __( 'The %d\'s', 'anual-archive' ), $decade );
+			$title = esc_html( sprintf( __( 'The %d\'s', 'anual-archive' ), $decade ) );
 		}
-		return esc_html( $title );
+		// Leave every other archive title untouched: core and themes may include markup (e.g. <span>).
+		return $title;
 	}
 
 	// plugin header inject
@@ -151,284 +154,12 @@ class WP_Plugin_Annual_Archive {
 		register_setting(
 			$this->domain,
 			$this->options_name,
-			array( $this, 'sanitize_options' )
+			array(
+				'type'              => 'array',
+				'sanitize_callback' => array( $this, 'sanitize_options' ),
+				'default'           => $this->options,
+			)
 		);
-	}
-
-	//load scripts on the widget admin page
-	function archive_admin_js_scripts($hook){
-		global $pagenow;
-		if( $hook == 'widgets.php' && $pagenow != 'customize.php'){
-			$plugin_url = plugins_url() .'/'. dirname( plugin_basename(__FILE__) );
-			wp_register_script('archive-admin-script', $plugin_url.'/js/widget_form.js', array ('jquery'), '0.2', true);
-			wp_enqueue_script('archive-admin-script');
-		}
-	}
-
-	/**
-	* Advaned wp_get_archives
-	* adds the ability to order alpha and postbypost Archives
-	* adds archive by decade
-	**/
-	static function wp_get_archives_advanced( $args = '' ) {
-		global $wpdb, $wp_locale;
-
-		$defaults = array(
-			'type'            => 'yearly',
-			'limit'           => '',
-			'format'          => 'html',
-			'before'          => '',
-			'after'           => '',
-			'show_post_count' => false,
-			'showcount' 	  => false,
-			'echo'            => 1,
-			'order'           => 'DESC',
-	    	'alpha_order'     => 'ASC',
-	    	'post_order'      => 'DESC',
-			'post_type'       => 'post',
-			'use_cpt_archive' => '',
-		);
-
-		$r = wp_parse_args( $args, $defaults );
-
-		$post_type_object = get_post_type_object( $r['post_type'] );
-		if ( ! is_post_type_viewable( $post_type_object ) ) {
-			return;
-		}
-		$r['post_type'] = $post_type_object->name;
-
-		if ( '' == $r['type'] ) {
-			$r['type'] = 'yearly';
-		}
-
-		if ( ! empty( $r['limit'] ) ) {
-			$r['limit'] = absint( $r['limit'] );
-			$r['limit'] = ' LIMIT ' . $r['limit'];
-		}
-
-		$order = strtoupper( $r['order'] );
-		if ( $order !== 'ASC' ) {
-			$order = 'DESC';
-		}
-
-		if(empty($show_post_count) && !empty($showcount)){
-			$show_post_count = $showcount;
-		}
-
-		// this is what will separate dates on weekly archive links
-		$archive_week_separator = '&#8211;';
-
-		$sql_where = $wpdb->prepare( "WHERE post_type = %s AND post_status = 'publish'", $r['post_type'] );
-
-		/**
-		 * Filters the SQL WHERE clause for retrieving archives.
-		 *
-		 * @since 2.2.0
-		 *
-		 * @param string $sql_where Portion of SQL query containing the WHERE clause.
-		 * @param array  $r         An array of default arguments.
-		 */
-		$where = apply_filters( 'getarchives_where', $sql_where, $r );
-
-		/**
-		 * Filters the SQL JOIN clause for retrieving archives.
-		 *
-		 * @since 2.2.0
-		 *
-		 * @param string $sql_join Portion of SQL query containing JOIN clause.
-		 * @param array  $r        An array of default arguments.
-		 */
-		$join = apply_filters( 'getarchives_join', '', $r );
-
-		$output = '';
-
-		$last_changed = wp_cache_get_last_changed( 'posts' );
-
-		$limit = $r['limit'];
-
-		if ( 'monthly' == $r['type'] ) {
-			$query = "SELECT YEAR(post_date) AS `year`, MONTH(post_date) AS `month`, count(ID) as posts FROM $wpdb->posts $join $where GROUP BY YEAR(post_date), MONTH(post_date) ORDER BY post_date $order $limit";
-			$key   = md5( $query );
-			$key   = "wp_get_archives_advanced:$key:$last_changed";
-			if ( ! $results = wp_cache_get( $key, 'posts' ) ) {
-				$results = $wpdb->get_results( $query );
-				wp_cache_set( $key, $results, 'posts' );
-			}
-			if ( $results ) {
-				$after = $r['after'];
-				foreach ( (array) $results as $result ) {
-					$url = get_month_link( $result->year, $result->month );
-					if ( 'post' !== $r['post_type'] ) {
-						if( !empty( $r['use_cpt_archive'] ) ){
-							$url = get_post_type_archive_link( $r['post_type'] );
-							$url = add_query_arg(
-								array(
-									'year' => $result->year,
-									'month' => $result->month,
-								), $url
-							);		
-						}
-						else{
-							$url = add_query_arg( 'post_type', $r['post_type'], $url );
-						}		
-					}
-					/* translators: 1: month name, 2: 4-digit year */
-					$text = sprintf( __( '%1$s %2$d' ), $wp_locale->get_month( $result->month ), $result->year );
-					if ( $r['show_post_count'] ) {
-						$r['after'] = '&nbsp;(' . $result->posts . ')' . $after;
-					}
-					$output .= get_archives_link( $url, $text, $r['format'], $r['before'], $r['after'] );
-				}
-			}
-		} elseif ( 'yearly' == $r['type'] ) {
-			$query = "SELECT YEAR(post_date) AS `year`, count(ID) as posts FROM $wpdb->posts $join $where GROUP BY YEAR(post_date) ORDER BY post_date $order $limit";
-			$key   = md5( $query );
-			$key   = "wp_get_archives_advanced:$key:$last_changed";
-
-			if ( ! $results = wp_cache_get( $key, 'posts' ) ) {
-				$results = $wpdb->get_results( $query );
-				wp_cache_set( $key, $results, 'posts' );
-			}
-
-			if ( $results ) {
-				$after = $r['after'];
-				foreach ( (array) $results as $result ) {
-					$url = get_year_link( $result->year );
-					if ( 'post' !== $r['post_type'] ) {
-						if( !empty( $r['use_cpt_archive'] ) ){
-							$url = get_post_type_archive_link( $r['post_type'] );
-							$url = add_query_arg( 'year', $result->year, $url );
-						}
-						else{
-							$url = add_query_arg( 'post_type', $r['post_type'], $url );
-						}
-					}
-					$text = sprintf( '%d', $result->year );
-					if ( $r['show_post_count'] ) {
-						$r['after'] = '&nbsp;(' . $result->posts . ')' . $after;
-					}
-					//hey dude what if we want to select current year?
-					$output .= get_archives_link( $url, $text, $r['format'], $r['before'], $r['after'] );
-				}
-			}
-		} elseif ( 'daily' == $r['type'] ) {
-			$query = "SELECT YEAR(post_date) AS `year`, MONTH(post_date) AS `month`, DAYOFMONTH(post_date) AS `dayofmonth`, count(ID) as posts FROM $wpdb->posts $join $where GROUP BY YEAR(post_date), MONTH(post_date), DAYOFMONTH(post_date) ORDER BY post_date $order $limit";
-			$key   = md5( $query );
-			$key   = "wp_get_archives_advanced:$key:$last_changed";
-			if ( ! $results = wp_cache_get( $key, 'posts' ) ) {
-				$results = $wpdb->get_results( $query );
-				wp_cache_set( $key, $results, 'posts' );
-			}
-			if ( $results ) {
-				$after = $r['after'];
-				foreach ( (array) $results as $result ) {
-					$url = get_day_link( $result->year, $result->month, $result->dayofmonth );
-					if ( 'post' !== $r['post_type'] ) {
-						$url = add_query_arg( 'post_type', $r['post_type'], $url );
-					}
-					$date = sprintf( '%1$d-%2$02d-%3$02d 00:00:00', $result->year, $result->month, $result->dayofmonth );
-					$text = mysql2date( get_option( 'date_format' ), $date );
-					if ( $r['show_post_count'] ) {
-						$r['after'] = '&nbsp;(' . $result->posts . ')' . $after;
-					}
-					$output .= get_archives_link( $url, $text, $r['format'], $r['before'], $r['after'] );
-				}
-			}
-		} elseif ( 'weekly' == $r['type'] ) {
-			$week  = _wp_mysql_week( '`post_date`' );
-			$query = "SELECT DISTINCT $week AS `week`, YEAR( `post_date` ) AS `yr`, DATE_FORMAT( `post_date`, '%Y-%m-%d' ) AS `yyyymmdd`, count( `ID` ) AS `posts` FROM `$wpdb->posts` $join $where GROUP BY $week, YEAR( `post_date` ) ORDER BY `post_date` $order $limit";
-			$key   = md5( $query );
-			$key   = "wp_get_archives_advanced:$key:$last_changed";
-			if ( ! $results = wp_cache_get( $key, 'posts' ) ) {
-				$results = $wpdb->get_results( $query );
-				wp_cache_set( $key, $results, 'posts' );
-			}
-			$arc_w_last = '';
-			if ( $results ) {
-				$after = $r['after'];
-				foreach ( (array) $results as $result ) {
-					if ( $result->week != $arc_w_last ) {
-						$arc_year       = $result->yr;
-						$arc_w_last     = $result->week;
-						$arc_week       = get_weekstartend( $result->yyyymmdd, get_option( 'start_of_week' ) );
-						$arc_week_start = date_i18n( get_option( 'date_format' ), $arc_week['start'] );
-						$arc_week_end   = date_i18n( get_option( 'date_format' ), $arc_week['end'] );
-						$url            = add_query_arg(
-							array(
-								'm' => $arc_year,
-								'w' => $result->week,
-							), home_url( '/' )
-						);
-						if ( 'post' !== $r['post_type'] ) {
-							$url = add_query_arg( 'post_type', $r['post_type'], $url );
-						}
-						$text = $arc_week_start . $archive_week_separator . $arc_week_end;
-						if ( $r['show_post_count'] ) {
-							$r['after'] = '&nbsp;(' . $result->posts . ')' . $after;
-						}
-						$output .= get_archives_link( $url, $text, $r['format'], $r['before'], $r['after'] );
-					}
-				}
-			}
-		} elseif ( 'decade' == $r['type'] ) {
-			$query = "SELECT count(*), decade, decade + 9 FROM (SELECT FLOOR(YEAR(post_date) / 10) * 10 AS decade FROM $wpdb->posts $join $where) t GROUP BY decade $order $limit";
-	        $key   = md5( $query );
-			$key   = "wp_get_archives_advanced:$key:$last_changed";
-			if ( ! $results = wp_cache_get( $key, 'posts' ) ) {
-				$results = $wpdb->get_results( $query );
-				wp_cache_set( $key, $results, 'posts' );
-			}
-			if ( $results ) {
-				$after = $r['after'];
-				foreach ( (array) $results as $result ) {
-					$url = get_year_link($result->decade).'?decade='.$result->decade;
-					if ( 'post' !== $r['post_type'] ) {
-						$url = add_query_arg( 'post_type', $r['post_type'], $url );
-					}
-					$text = sprintf( '%d\'s', $result->decade );
-					if ( $r['show_post_count'] ) {
-						$r['after'] = '&nbsp;(' . $result->posts . ')' . $after;
-					}
-					$output .= get_archives_link( $url, $text, $r['format'], $r['before'], $r['after'] );
-				}
-			}
-		} elseif ( ( 'postbypost' == $r['type'] ) || ( 'alpha' == $r['type'] ) ) {
-	        $alpha_order = strtoupper( $r['alpha_order'] );
-	        if ( $alpha_order !== 'ASC' ) {
-	    		$alpha_order = 'DESC';
-	    	}
-	        $post_order = strtoupper( $r['post_order'] );
-	        if ( $post_order !== 'DESC' ) {
-	    		$post_order = 'ASC';
-	    	}
-	        $orderby = ( 'alpha' == $r['type'] ) ? 'post_title '.$alpha_order. ' ' : 'post_date '.$post_order.', ID DESC ';
-			$query   = "SELECT * FROM $wpdb->posts $join $where ORDER BY $orderby $limit";
-			$key     = md5( $query );
-			$key     = "wp_get_archives_advanced:$key:$last_changed";
-			if ( ! $results = wp_cache_get( $key, 'posts' ) ) {
-				$results = $wpdb->get_results( $query );
-				wp_cache_set( $key, $results, 'posts' );
-			}
-			if ( $results ) {
-				foreach ( (array) $results as $result ) {
-					if ( $result->post_date != '0000-00-00 00:00:00' ) {
-						$url = get_permalink( $result );
-						if ( $result->post_title ) {
-							/** This filter is documented in wp-includes/post-template.php */
-							$text = strip_tags( apply_filters( 'the_title', $result->post_title, $result->ID ) );
-						} else {
-							$text = $result->ID;
-						}
-						$output .= get_archives_link( $url, $text, $r['format'], $r['before'], $r['after'] );
-					}
-				}
-			}
-		}
-		if ( $r['echo'] ) {
-			echo $output;
-		} else {
-			return $output;
-		}
 	}
 
 	/**
@@ -455,9 +186,7 @@ class WP_Plugin_Annual_Archive {
 	public function archive_admin_js_scripts( $hook ) {
 		global $pagenow;
 		if ( $hook === 'widgets.php' && $pagenow !== 'customize.php' ) {
-			$plugin_url = plugins_url() . '/' . dirname( plugin_basename( __FILE__ ) );
-			wp_register_script( 'archive-admin-script', $plugin_url . '/js/widget_form.js', array( 'jquery' ), '0.2', true );
-			wp_enqueue_script( 'archive-admin-script' );
+			wp_enqueue_script( 'archive-admin-script', plugins_url( 'js/widget_form.js', __FILE__ ), array( 'jquery' ), $this->version, true );
 		}
 	}
 
@@ -547,13 +276,14 @@ class WP_Plugin_Annual_Archive {
 					$month = absint( $result->month );
 					$url   = get_month_link( $year, $month );
 					if ( 'post' !== $r['post_type'] ) {
-						if ( ! empty( $r['use_cpt_archive'] ) ) {
+						$cpt_link = ! empty( $r['use_cpt_archive'] ) ? get_post_type_archive_link( $r['post_type'] ) : false;
+						if ( $cpt_link ) {
 							$url = add_query_arg(
 								array(
 									'year'  => $year,
 									'month' => $month,
 								),
-								get_post_type_archive_link( $r['post_type'] )
+								$cpt_link
 							);
 						} else {
 							$url = add_query_arg( 'post_type', $r['post_type'], $url );
@@ -578,8 +308,9 @@ class WP_Plugin_Annual_Archive {
 					$year = absint( $result->year );
 					$url  = get_year_link( $year );
 					if ( 'post' !== $r['post_type'] ) {
-						if ( ! empty( $r['use_cpt_archive'] ) ) {
-							$url = add_query_arg( 'year', $year, get_post_type_archive_link( $r['post_type'] ) );
+						$cpt_link = ! empty( $r['use_cpt_archive'] ) ? get_post_type_archive_link( $r['post_type'] ) : false;
+						if ( $cpt_link ) {
+							$url = add_query_arg( 'year', $year, $cpt_link );
 						} else {
 							$url = add_query_arg( 'post_type', $r['post_type'], $url );
 						}
@@ -763,6 +494,7 @@ class WP_Plugin_Annual_Archive {
 					'order'           => $atts['order'],
 					'alpha_order'     => $atts['alpha_order'],
 					'post_order'      => $atts['post_order'],
+					'use_cpt_archive' => ! empty( $atts['use_cpt_archive'] ) ? '1' : '',
 					'echo'            => 0,
 				)
 			);
@@ -1102,6 +834,7 @@ class Annual_Archive_Widget extends WP_Widget {
 							'format'          => 'option',
 							'show_post_count' => $show_post_count,
 							'limit'           => $limit,
+							'post_type'       => sanitize_key( $post_type ),
 							'order'           => $order,
 							'alpha_order'     => $alpha_order,
 							'post_order'      => $post_order,

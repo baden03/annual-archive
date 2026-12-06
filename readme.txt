@@ -2,10 +2,10 @@
 Contributors: twinpictures, baden03
 Donate link: https://pluginoven.com/panares-fund/
 Tags: archive, archives, decade, decade archives, yearly, monthly, annual, annually, archive by month, archive by year, yearly archive, archives by decade, twinpictures, plugin-oven, pluginoven
-Requires at least: 4.9
-Tested up to: 6.1.1
-Stable tag: 1.6.0
-Requires PHP: 7.2
+Requires at least: 5.0
+Tested up to: 7.1
+Stable tag: 1.7.0
+Requires PHP: 7.4
 
 Display daily, weekly, monthly, yearly, decade, postbypost and alpha archives with a simple shortcode or sidebar widget.
 
@@ -51,6 +51,14 @@ Scares the crap out of the guide dogs.
 1. Sidebar Widget - Alpha Archives
 
 == Changelog ==
+
+= 1.7.0 =
+* fixed fatal error caused by duplicate method declarations
+* PHP 8.4 and WordPress 7.1 compatibility review
+* hardened SQL, output escaping and option sanitization
+* widget dropdown now respects the selected post type
+* CPT archive links fall back safely when a post type has no archive
+* decade title filter no longer escapes unrelated archive titles
 
 = 1.6.0 =
 * option to use get_post_type_archive_link for custom post types
