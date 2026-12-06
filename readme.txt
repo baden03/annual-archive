@@ -23,23 +23,11 @@ Annual Archive plugin improves on the default WordPress archive shortcode and si
 = What are the shortcode options? =
 A <a href='https://pluginoven.com/plugins/annual-archive/documentation/'>complete list of shortcode options</a> has been provided.
 
-= Where might one leave feedback, bug-reports and request features? =
-The <a href='https://wordpress.org/support/plugin/anual-archive'>Annual Archive Forum</a> at WordPress.org is one popular choice.
-
-= How can I translate this plugin in to my mother tongue? =
-By using our open community translation tool: https://translate.wordpress.org/projects/wp-plugins/anual-archive
-
 = I am a Social Netwookiee, do you have a Facebook page? =
-Yes, yes... <a href='https://www.facebook.com/twinpictures'>Twinpictures is on Facebook</a>.
+Nope.
 
 = Does Twinpictures do the Twitter? =
-Ah yes! <a href='https://twitter.com/#!/twinpictures/'>@twinpictures</a> does the tweeting around here.
-
-= You know annual is not spelled 'anual' in English, right? =
-We do, yes. It was a typo when the plugin was registered. But thank you for noticing.
-
-= Why don't blind people skydive? =
-Scares the crap out of the guide dogs.
+Nope.
 
 == Screenshots ==
 1. The widget options.  Pretty much self-explainatory.
